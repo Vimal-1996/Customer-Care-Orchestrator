@@ -1,0 +1,34 @@
+# Web framework
+fastapi
+uvicorn[standard]
+
+# Anthropic SDK
+anthropic
+
+# Database
+sqlalchemy[asyncio]
+asyncpg
+alembic
+
+# Redis (message bus)
+redis[hiredis]
+
+# Data validation
+pydantic
+pydantic-settings
+
+# Qdrant (vector store - Week 2+)
+qdrant-client
+
+# Testing
+pytest
+pytest-asyncio
+httpx
+
+# Linting
+ruff
+mypy
+
+langgraph
+langchain-core
+langchain_openai

@@ -1,0 +1,87 @@
+version: "3.8"
+
+services:
+  # ── PostgreSQL: ticket state, audit logs, customer data ──
+  postgres:
+    image: postgres:16-alpine
+    container_name: support-postgres
+    environment:
+      POSTGRES_USER: support_user
+      POSTGRES_PASSWORD: support_pass
+      POSTGRES_DB: support_orchestrator
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U support_user -d support_orchestrator"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Redis: message bus (Redis Streams) for inter-agent communication ──
+  redis:
+    image: redis:7-alpine
+    container_name: support-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Qdrant: vector store for knowledge base RAG (used more in Week 2+) ──
+  qdrant:
+    image: qdrant/qdrant:v1.12.1
+    container_name: support-qdrant
+    ports:
+      - "6333:6333"   # REST API
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "cat /proc/1/status || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── FastAPI app: ticket ingestion + Intake Agent ──
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: support-app
+    ports:
+      - "8000:8000"
+    environment:
+      # Anthropic
+      OPENAI_API_KEY: ${OPEN_AI_API_KEY}
+
+      # PostgreSQL
+      DATABASE_URL: postgresql+asyncpg://support_user:support_pass@postgres:5432/support_orchestrator
+
+      # Redis
+      REDIS_URL: redis://redis:6379/0
+
+      # Qdrant
+      QDRANT_URL: http://qdrant:6333
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    volumes:
+      - ./src:/app/src   # Hot-reload during development
+    command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
